@@ -607,59 +607,336 @@ public class MemoryGraphServiceImpl implements MemoryGraphService {
             return generateFollowUpPrompt(userResponse, currentContext);
         }
 
-        String actualTopic = topic != null ? topic : "生活";
-        String actualDecade = decade != null ? decade + "年代" : "过去";
+        String userRegion = getUserRegion(userId);
+        List<EraContext> relevantContexts = getRelevantContextsForRegion(decade, userRegion);
 
-        String[] templates = {
-                "您还记得%s的%s吗？能和我聊聊那时的故事吗？",
-                "说起%s，您印象最深的是什么？",
-                "%s发生了什么让您难忘的事？",
-                "和我聊聊您%s的%s吧。"
-        };
+        if (!CollectionUtils.isEmpty(relevantContexts)) {
+            return generatePromptFromContexts(relevantContexts, decade);
+        }
 
-        String template = templates[new Random().nextInt(templates.length)];
+        return generateDefaultPrompt(decade, topic, userRegion);
+    }
 
-        if (template.contains("%s%s") || (template.indexOf("%s") != template.lastIndexOf("%s"))) {
-            return String.format(template, actualDecade, actualTopic);
-        } else if (template.contains("%s")) {
-            if (decade != null) {
-                return String.format(template, actualDecade);
-            } else {
-                return String.format(template, actualTopic);
+    private String getUserRegion(Long userId) {
+        return "长春";
+    }
+
+    private List<EraContext> getRelevantContextsForRegion(Integer decade, String region) {
+        if (decade == null) {
+            decade = inferMostRelevantDecade(null);
+        }
+
+        List<EraContext> allContexts = eraContextMapper.findByDecade(decade);
+
+        if (CollectionUtils.isEmpty(allContexts)) {
+            return Collections.emptyList();
+        }
+
+        List<EraContext> regionContexts = allContexts.stream()
+                .filter(c -> StringUtils.hasText(c.getRegion())
+                        && (c.getRegion().contains(region)
+                        || "东北".equals(c.getRegion())
+                        || "全国".equals(c.getRegion())))
+                .sorted(Comparator.comparing(EraContext::getImportance).reversed())
+                .collect(Collectors.toList());
+
+        if (CollectionUtils.isEmpty(regionContexts)) {
+            return allContexts.stream()
+                    .sorted(Comparator.comparing(EraContext::getImportance).reversed())
+                    .limit(3)
+                    .collect(Collectors.toList());
+        }
+
+        return regionContexts;
+    }
+
+    private String generatePromptFromContexts(List<EraContext> contexts, Integer decade) {
+        if (CollectionUtils.isEmpty(contexts)) {
+            return generateDefaultPrompt(decade, null, "长春");
+        }
+
+        EraContext context = contexts.get(0);
+        String content = context.getContent();
+        String title = context.getTitle();
+        String keywords = context.getKeywords();
+
+        List<String> sensoryKeywords = extractSensoryKeywords(keywords);
+
+        if (sensoryKeywords.isEmpty() && StringUtils.hasText(keywords)) {
+            sensoryKeywords = Arrays.asList(keywords.split(","));
+        }
+
+        List<String> sensoryTemplates = buildSensoryTemplates(context);
+
+        if (!sensoryTemplates.isEmpty()) {
+            return sensoryTemplates.get(new Random().nextInt(sensoryTemplates.size()));
+        }
+
+        List<String> warmTemplates = new ArrayList<>();
+        warmTemplates.add(String.format(
+                "您还记得%s吗？想起%s，脑海里会浮现出什么样的画面？那种感觉现在想来还清晰吗？",
+                title, title));
+        warmTemplates.add(String.format(
+                "说起%s，您最先想到的是什么？是某个具体的东西，还是某个人，或是某种特别的味道？",
+                title));
+        warmTemplates.add(String.format(
+                "%s——这个话题让您想起了什么？能和我聊聊那时的情景吗？",
+                title));
+
+        if (decade != null) {
+            warmTemplates.add(String.format(
+                    "在%s，%s是怎样的？能和我分享一些那时的记忆吗？",
+                    decade + "年代", title));
+        }
+
+        return warmTemplates.get(new Random().nextInt(warmTemplates.size()));
+    }
+
+    private List<String> extractSensoryKeywords(String keywords) {
+        List<String> sensory = new ArrayList<>();
+        if (!StringUtils.hasText(keywords)) {
+            return sensory;
+        }
+
+        String[] words = keywords.split(",");
+        for (String word : words) {
+            String trimmed = word.trim();
+            if (isSensoryKeyword(trimmed)) {
+                sensory.add(trimmed);
             }
         }
 
-        return "和我聊聊您过去的故事吧。";
+        return sensory;
+    }
+
+    private boolean isSensoryKeyword(String word) {
+        String[] sensoryIndicators = {
+                "味", "香", "臭", "甜", "酸", "苦", "辣", "咸",
+                "暖", "热", "冷", "凉", "冰", "火", "炉", "炕",
+                "软", "硬", "滑", "糙", "棉", "布", "皮", "毛",
+                "响", "声", "音", "乐", "歌", "剧", "影",
+                "色", "白", "黑", "红", "绿", "蓝", "黄",
+                "烟", "灰", "煤", "炭", "油", "酒", "茶", "饭",
+                "车", "房", "楼", "院", "街", "路", "店", "厂"
+        };
+
+        for (String indicator : sensoryIndicators) {
+            if (word.contains(indicator)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private List<String> buildSensoryTemplates(EraContext context) {
+        List<String> templates = new ArrayList<>();
+        String title = context.getTitle();
+        String keywords = context.getKeywords();
+        String region = context.getRegion();
+        Integer decade = context.getDecade();
+
+        String decadeStr = decade != null ? decade + "年代" : "那个年代";
+        String regionStr = StringUtils.hasText(region) ? region : "";
+
+        if (StringUtils.hasText(keywords)) {
+            String[] keywordArray = keywords.split(",");
+            for (String kw : keywordArray) {
+                String trimmed = kw.trim();
+                if (isSensoryKeyword(trimmed)) {
+                    if (trimmed.contains("味") || trimmed.contains("香") || trimmed.contains("甜") || trimmed.contains("酸")) {
+                        templates.add(String.format(
+                                "您还记得%s的味道吗？想起%s，嘴里是什么感觉？那种香气现在还能回想起来吗？",
+                                trimmed, trimmed));
+                    } else if (trimmed.contains("暖") || trimmed.contains("热") || trimmed.contains("冷") || trimmed.contains("冰") || trimmed.contains("炉") || trimmed.contains("炕")) {
+                        templates.add(String.format(
+                                "想起%s，身体是什么感觉？是那种暖乎乎的，还是冷冰冰的？那种温度感现在还能体会到吗？",
+                                trimmed));
+                    } else if (trimmed.contains("响") || trimmed.contains("声") || trimmed.contains("音") || trimmed.contains("乐") || trimmed.contains("歌")) {
+                        templates.add(String.format(
+                                "您还记得%s的声音吗？那是怎样的一种声音？现在耳边似乎还能响起吗？",
+                                trimmed));
+                    } else if (trimmed.contains("色") || trimmed.contains("白") || trimmed.contains("黑") || trimmed.contains("红") || trimmed.contains("绿")) {
+                        templates.add(String.format(
+                                "您还记得%s的颜色吗？那是怎样的一种色彩？闭上眼睛，那画面还能浮现出来吗？",
+                                trimmed));
+                    } else if (trimmed.contains("车") || trimmed.contains("房") || trimmed.contains("楼") || trimmed.contains("院") || trimmed.contains("街")) {
+                        templates.add(String.format(
+                                "您还记得%s吗？那时的%s是什么样子的？有什么特别的细节让您至今难忘？",
+                                trimmed, trimmed));
+                    }
+                }
+            }
+        }
+
+        if (!StringUtils.hasText(regionStr) || "长春".equals(regionStr) || "东北".equals(regionStr)) {
+            templates.add(String.format(
+                    "在%s的%s，您还记得%s吗？能和我聊聊那时的生活是什么样子的吗？",
+                    decadeStr,
+                    StringUtils.hasText(regionStr) ? regionStr : "",
+                    title));
+        }
+
+        templates.add(String.format(
+                "您还记得%s吗？每当想起%s，心里是什么感觉？是暖暖的，还是有些酸酸的？",
+                title, title));
+
+        templates.add(String.format(
+                "说起%s，最先浮现在您脑海里的画面是什么？能和我描述一下吗？",
+                title));
+
+        templates.add(String.format(
+                "%s——这个词让您想起了什么具体的东西或具体的场景？",
+                title));
+
+        templates.add(String.format(
+                "在%s，您最常接触的是什么？那种熟悉的感觉现在还能回想起来吗？",
+                decadeStr));
+
+        templates.add(String.format(
+                "您还记得第一次接触%s是什么时候吗？那时的心情是怎样的？",
+                title));
+
+        templates.add(String.format(
+                "想起%s，您最先想到的是谁？那时都有哪些人在场？",
+                title));
+
+        return templates;
+    }
+
+    private String generateDefaultPrompt(Integer decade, String topic, String region) {
+        String decadeStr = decade != null ? decade + "年代" : "过去";
+        String regionStr = StringUtils.hasText(region) ? region : "";
+
+        List<String> defaultSensoryPrompts = new ArrayList<>();
+
+        if ("长春".equals(regionStr) || "东北".equals(regionStr)) {
+            defaultSensoryPrompts.add(String.format(
+                    "您还记得%s冬天里蜂窝煤炉的暖意吗？那种红红的炉火，温暖了多少个寒冷的夜晚？",
+                    decadeStr));
+            defaultSensoryPrompts.add(String.format(
+                    "想起%s，您脑海里最先浮现的是什么？是一汽的大卡车，还是长影的老电影？",
+                    decadeStr));
+            defaultSensoryPrompts.add(String.format(
+                    "您还记得%s家里那口酸菜缸吗？秋末腌酸菜，冬天吃酸菜白肉，那种酸香味至今难忘。",
+                    decadeStr));
+            defaultSensoryPrompts.add(String.format(
+                    "在%s的平房大杂院里，邻居们相处得怎样？有什么温暖的故事值得回忆吗？",
+                    decadeStr));
+        }
+
+        defaultSensoryPrompts.add(String.format(
+                "您还记得%s家里的老物件吗？比如那块老手表、那辆永久牌自行车，它们背后有什么故事？",
+                decadeStr));
+        defaultSensoryPrompts.add(String.format(
+                "想起%s，心里是什么感觉？是那种暖暖的怀旧，还是有些淡淡的伤感？",
+                decadeStr));
+        defaultSensoryPrompts.add(String.format(
+                "在%s，您最常吃的是什么？那种味道现在还能回想起来吗？",
+                decadeStr));
+        defaultSensoryPrompts.add(String.format(
+                "您还记得%s最让您开心的一件事是什么？能和我分享一下吗？",
+                decadeStr));
+        defaultSensoryPrompts.add(String.format(
+                "在%s，有没有什么特别的声音让您至今难忘？比如广播声、吆喝声、或者某首歌？",
+                decadeStr));
+        defaultSensoryPrompts.add(String.format(
+                "您还记得%s穿的衣服吗？的确良衬衫、军便服、绿军装，穿着是什么感觉？",
+                decadeStr));
+
+        if (StringUtils.hasText(topic)) {
+            defaultSensoryPrompts.add(String.format(
+                    "您还记得%s的%s吗？能和我聊聊那时的情景吗？",
+                    decadeStr, topic));
+        }
+
+        return defaultSensoryPrompts.get(new Random().nextInt(defaultSensoryPrompts.size()));
     }
 
     private String generateFollowUpPrompt(String userResponse, String currentContext) {
         if (!StringUtils.hasText(userResponse)) {
-            return "还有什么想和我分享的吗？";
+            List<String> warmOpens = Arrays.asList(
+                    "还有什么温暖的回忆想和我分享吗？",
+                    "闭上眼睛，还有什么画面在脑海里浮现吗？",
+                    "还有什么特别的感觉想和我说说吗？"
+            );
+            return warmOpens.get(new Random().nextInt(warmOpens.size()));
         }
 
         String lowerResponse = userResponse.toLowerCase();
 
-        if (lowerResponse.contains("开心") || lowerResponse.contains("高兴") || lowerResponse.contains("快乐")) {
-            return "听起来那是个开心的时刻！能再多讲讲当时的细节吗？";
+        if (lowerResponse.contains("开心") || lowerResponse.contains("高兴") || lowerResponse.contains("快乐") || lowerResponse.contains("幸福")) {
+            List<String> happyPrompts = Arrays.asList(
+                    "听起来那是多么温暖的时刻啊！能再多描述一下当时的情景吗？比如周围的环境、在场的人、或是空气中的味道？",
+                    "真好，那样的快乐一定很难忘！闭上眼睛想想，还有什么细节让当时的您那么开心？",
+                    "能分享这样的快乐真好！那时的快乐和现在的快乐有什么不一样吗？"
+            );
+            return happyPrompts.get(new Random().nextInt(happyPrompts.size()));
         }
-        if (lowerResponse.contains("难过") || lowerResponse.contains("伤心") || lowerResponse.contains("悲伤")) {
-            return "我理解，那一定是个难忘的时刻。您愿意再多说说吗？";
+
+        if (lowerResponse.contains("难过") || lowerResponse.contains("伤心") || lowerResponse.contains("悲伤") || lowerResponse.contains("难受")) {
+            List<String> sadPrompts = Arrays.asList(
+                    "我理解，那种感觉一定不太好受。如果您愿意，可以再多说说。有时候说出来，心里会轻松一些。",
+                    "那样的时刻一定很难熬。那时有谁陪伴在您身边吗？或者有什么东西能给您带来些许安慰？",
+                    "想起那些难过的事，心里一定不是滋味。但正是这些经历，才让我们更加珍惜现在的时光，您说是吗？"
+            );
+            return sadPrompts.get(new Random().nextInt(sadPrompts.size()));
         }
+
         if (lowerResponse.contains("难忘") || lowerResponse.contains("印象深刻")) {
-            return "是什么让这件事让您这么难忘？";
+            List<String> memorablePrompts = Arrays.asList(
+                    "是什么让这件事让您这么难忘？是某个具体的细节，还是某种特别的感受？",
+                    "能给我多描述一下当时的画面吗？比如颜色、声音、味道，任何让您记忆犹新的细节。",
+                    "从那以后，这件事对您有什么影响吗？比如改变了您对某些事的看法？"
+            );
+            return memorablePrompts.get(new Random().nextInt(memorablePrompts.size()));
         }
+
         if (lowerResponse.contains("那时") || lowerResponse.contains("当时")) {
-            return "那时的生活是怎样的？和现在有什么不同？";
+            List<String> thenPrompts = Arrays.asList(
+                    "那时的生活和现在有什么不一样的地方吗？比如吃的、穿的、用的，或是人与人之间的相处方式？",
+                    "那时您最常做的事情是什么？那种忙碌或悠闲的感觉，现在还能体会到吗？",
+                    "如果能回到那时，您最想做什么？或者最想和谁说说话？"
+            );
+            return thenPrompts.get(new Random().nextInt(thenPrompts.size()));
         }
 
-        String[] followUps = {
-                "那之后呢？还有什么相关的故事吗？",
-                "当时您的感受是怎样的？",
-                "这件事对您后来有什么影响？",
-                "和我再多讲讲当时的细节吧。"
-        };
+        if (lowerResponse.contains("味道") || lowerResponse.contains("香") || lowerResponse.contains("吃")) {
+            List<String> tastePrompts = Arrays.asList(
+                    "那种味道现在还能回想起来吗？是咸的、甜的、还是酸的？有没有什么特别的调料或做法让它与众不同？",
+                    "是谁做的这道菜？或者是在哪里吃的？那种场景和味道一起，构成了最难忘的记忆。",
+                    "现在还能吃到那种味道吗？或者那种味道只存在于记忆里了？"
+            );
+            return tastePrompts.get(new Random().nextInt(tastePrompts.size()));
+        }
 
-        return followUps[new Random().nextInt(followUps.length)];
+        if (lowerResponse.contains("暖") || lowerResponse.contains("冷") || lowerResponse.contains("火") || lowerResponse.contains("炉")) {
+            List<String> temperaturePrompts = Arrays.asList(
+                    "那种温度感现在还能体会到吗？是那种从脚底暖到心里的感觉，还是冻得缩手缩脚的记忆？",
+                    "那时是靠什么取暖或降温的？那些老物件（比如煤炉、蒲扇），它们有什么故事吗？",
+                    "和现在的空调暖气相比，那时的取暖方式有什么不一样的感觉？"
+            );
+            return temperaturePrompts.get(new Random().nextInt(temperaturePrompts.size()));
+        }
+
+        if (lowerResponse.contains("声音") || lowerResponse.contains("响") || lowerResponse.contains("歌") || lowerResponse.contains("广播")) {
+            List<String> soundPrompts = Arrays.asList(
+                    "那是怎样的一种声音？现在闭上眼睛，耳边似乎还能响起吗？",
+                    "第一次听到那声音是什么时候？在什么场景下？",
+                    "那声音背后有什么故事吗？比如某首歌、某个广播节目，它们陪伴了您多少时光？"
+            );
+            return soundPrompts.get(new Random().nextInt(soundPrompts.size()));
+        }
+
+        List<String> gentleFollowUps = Arrays.asList(
+                "真有意思！能再多给我讲讲当时的细节吗？比如周围的环境，或者您心里的感受？",
+                "我在认真听呢。还有什么相关的故事想和我分享吗？",
+                "这让我很好奇——当时您是怎么想的？或者有什么特别的反应？",
+                "您说得真好。闭上眼睛再想想，还有什么画面或感觉浮现出来吗？",
+                "感谢您和我分享这些记忆。如果还有什么想说的，我随时都在听。"
+        );
+
+        return gentleFollowUps.get(new Random().nextInt(gentleFollowUps.size()));
     }
 
     private List<NostalgiaPromptDTO.EraContextDTO> getRelevantEraContexts(Integer decade, String topic) {
@@ -716,6 +993,11 @@ public class MemoryGraphServiceImpl implements MemoryGraphService {
     }
 
     private EraContext createEraContext(Integer decade, Integer yearStart, Integer yearEnd, String category, String title, String content) {
+        return createEraContextWithKeywords(decade, yearStart, yearEnd, category, title, content, null, null, 0.8f);
+    }
+
+    private EraContext createEraContextWithKeywords(Integer decade, Integer yearStart, Integer yearEnd, 
+            String category, String title, String content, String keywords, String region, float importance) {
         EraContext context = new EraContext();
         context.setEraName(decade + "年代");
         context.setDecade(decade);
@@ -724,8 +1006,10 @@ public class MemoryGraphServiceImpl implements MemoryGraphService {
         context.setCategory(category);
         context.setTitle(title);
         context.setContent(content);
-        context.setSummary(content.substring(0, Math.min(content.length(), 50)));
-        context.setImportance(0.8f);
+        context.setSummary(content.length() > 80 ? content.substring(0, 77) + "..." : content);
+        context.setKeywords(keywords);
+        context.setRegion(region);
+        context.setImportance(importance);
         context.setSource("default");
         return context;
     }
@@ -733,34 +1017,179 @@ public class MemoryGraphServiceImpl implements MemoryGraphService {
     private List<EraContext> buildDefaultEraContexts() {
         List<EraContext> contexts = new ArrayList<>();
 
-        contexts.add(createEraContext(1950, 1949, 1949, "historical_event", "新中国成立", "1949年10月1日，中华人民共和国成立，中国人民从此站起来了。"));
-        contexts.add(createEraContext(1950, 1950, 1953, "historical_event", "抗美援朝", "中国人民志愿军赴朝作战，保家卫国。"));
-        contexts.add(createEraContext(1950, 1950, 1952, "economy", "土地改革", "废除封建土地制度，实现耕者有其田。"));
+        contexts.add(createEraContextWithKeywords(1950, 1949, 1949, "historical_event", 
+                "新中国成立", 
+                "1949年10月1日，中华人民共和国成立，长春这座城市也迎来了新的时代。一汽的建设、电影厂的发展，都成为这座城市的新记忆。",
+                "新中国,国庆,长春,一汽,电影,解放",
+                "长春", 1.0f));
 
-        contexts.add(createEraContext(1960, 1966, 1976, "social_change", "文化大革命", "对中国社会产生深远影响的政治运动。"));
-        contexts.add(createEraContext(1960, 1968, 1978, "social_change", "上山下乡运动", "知识青年到农村接受贫下中农再教育。"));
-        contexts.add(createEraContext(1960, 1959, 1961, "economy", "三年困难时期", "经济困难，物资匮乏。"));
-        contexts.add(createEraContext(1960, 1964, 1964, "technology", "第一颗原子弹爆炸", "1964年中国第一颗原子弹爆炸成功。"));
+        contexts.add(createEraContextWithKeywords(1950, 1953, 1956, "technology", 
+                "第一汽车制造厂建厂", 
+                "1953年一汽在长春奠基，1956年第一辆解放牌卡车下线，长春成为中国汽车工业的摇篮。那辆墨绿色的解放卡车，承载着多少长春人的骄傲与梦想。",
+                "一汽,解放卡车,汽车,第一辆,墨绿色,汽车厂,创业大街,东风大街",
+                "长春", 1.0f));
 
-        contexts.add(createEraContext(1970, 1978, 1978, "social_change", "改革开放", "十一届三中全会开启改革开放新时期。"));
-        contexts.add(createEraContext(1970, 1977, 1977, "education", "恢复高考", "高考制度恢复，改变无数人的命运。"));
-        contexts.add(createEraContext(1970, 1970, 1979, "family_life", "三大件", "手表、自行车、缝纫机是结婚标配。"));
-        contexts.add(createEraContext(1970, 1970, 1979, "economy", "粮票布票", "计划经济时期的票证制度。"));
+        contexts.add(createEraContextWithKeywords(1950, 1950, 1955, "culture", 
+                "长影制片厂", 
+                "长春电影制片厂，新中国电影的摇篮。《白毛女》《刘三姐》《上甘岭》，那些经典电影陪伴了几代人的成长。在那个没有电视的年代，电影就是最珍贵的精神食粮。",
+                "长影,电影制片厂,白毛女,刘三姐,上甘岭,红色电影,胶片,放映机",
+                "长春", 1.0f));
 
-        contexts.add(createEraContext(1980, 1980, 1989, "economy", "万元户", "改革开放后第一批富裕家庭。"));
-        contexts.add(createEraContext(1980, 1980, 1989, "technology", "黑白电视", "电视机进入普通家庭。"));
-        contexts.add(createEraContext(1980, 1980, 1989, "culture", "港台流行歌", "邓丽君、谭咏麟等歌手风靡内地。"));
-        contexts.add(createEraContext(1980, 1980, 1989, "fashion", "喇叭裤", "年轻人追求的时尚潮流。"));
+        contexts.add(createEraContextWithKeywords(1950, 1950, 1959, "family_life", 
+                "东北大棉袄", 
+                "在寒冷的东北冬天，一件厚厚的大棉袄是必须的。蓝黑色的棉布，里面絮着厚厚的棉花，穿在身上既暖和又踏实。那种沉甸甸的温暖，是现在羽绒服无法比拟的。",
+                "大棉袄,棉裤,棉鞋,军大衣,蓝布,黑布,棉花,补丁,纳鞋底",
+                "东北", 0.9f));
 
-        contexts.add(createEraContext(1990, 1992, 1992, "economy", "邓小平南巡", "推动改革开放进入新阶段。"));
-        contexts.add(createEraContext(1990, 1990, 1999, "economy", "下海经商", "公务员辞职从商成为潮流。"));
-        contexts.add(createEraContext(1990, 1990, 1999, "technology", "彩电冰箱", "家电成为家庭标配。"));
-        contexts.add(createEraContext(1990, 1990, 1999, "culture", "四大天王", "香港乐坛的黄金时代。"));
+        contexts.add(createEraContextWithKeywords(1950, 1950, 1959, "food", 
+                "粗粮细做", 
+                "那个年代的主食以粗粮为主。窝窝头、玉米面饼子、高粱米饭，虽然粗糙，但变着花样做也能吃出滋味。贴饼子熬小鱼，更是东北人家的家常菜。",
+                "窝窝头,玉米面,高粱米,贴饼子,熬小鱼,粗粮,苞米面,大碴子粥",
+                "东北", 0.9f));
 
-        contexts.add(createEraContext(2000, 2000, 2009, "technology", "互联网普及", "互联网开始改变人们的生活。"));
-        contexts.add(createEraContext(2000, 2000, 2009, "technology", "手机普及", "移动通讯进入千家万户。"));
-        contexts.add(createEraContext(2000, 2001, 2001, "economy", "加入WTO", "中国加入世界贸易组织。"));
-        contexts.add(createEraContext(2000, 2008, 2008, "sports", "北京奥运", "2008年北京奥运会成功举办。"));
+        contexts.add(createEraContextWithKeywords(1960, 1966, 1976, "family_life", 
+                "平房大杂院", 
+                "那时长春人大多住平房，几家共用一个院子。每天清晨，烟囱里冒起的炊烟，邻居们的问候声，孩子们的打闹声，构成了最温暖的生活画卷。",
+                "平房,大杂院,烟囱,炊烟,邻居,火炕,土坯房,砖墙,院子",
+                "长春", 1.0f));
+
+        contexts.add(createEraContextWithKeywords(1960, 1960, 1969, "technology", 
+                "蜂窝煤炉", 
+                "冬天取暖全靠蜂窝煤炉。每天早上生炉子是一门技术活，引火、加煤、封火，样样都得讲究。那红红的炉火，温暖了多少东北家庭的寒冬。",
+                "蜂窝煤,煤炉,生火,封火,烟筒,煤灰,劈柴,引火,煤球",
+                "东北", 1.0f));
+
+        contexts.add(createEraContextWithKeywords(1960, 1960, 1969, "food", 
+                "酸菜缸与渍酸菜", 
+                "东北人家家都有一口酸菜缸。秋末冬初，把大白菜洗净、烫过、码进缸里，撒上盐，压上石头。一个月后，酸香扑鼻的酸菜就成了整个冬天的主菜。",
+                "酸菜缸,渍酸菜,大白菜,腌酸菜,酸菜白肉,杀猪菜,酸香味,石头压缸",
+                "东北", 1.0f));
+
+        contexts.add(createEraContextWithKeywords(1960, 1960, 1969, "culture", 
+                "露天电影", 
+                "夏天傍晚，厂子里或者学校操场会放露天电影。早早搬着小凳子去占位置，孩子们在银幕前后跑跳。那束从放映机射向银幕的光，照亮了多少童年的梦想。",
+                "露天电影,放映机,银幕,小凳子,占位置,黑白片,战斗片,新闻简报",
+                "长春", 1.0f));
+
+        contexts.add(createEraContextWithKeywords(1960, 1960, 1969, "fashion", 
+                "的确良衬衫", 
+                "的确良（涤纶）是那个年代最时髦的布料。穿一件的确良衬衫，笔挺又有型，洗了也不皱，是多少人梦寐以求的新衣。那种光滑的质感，是身份的象征。",
+                "的确良,涤纶,衬衫,军便服,中山装,蓝制服,绿军装,红卫兵袖章",
+                "东北", 0.9f));
+
+        contexts.add(createEraContextWithKeywords(1960, 1960, 1969, "food", 
+                "大白兔奶糖", 
+                "大白兔奶糖是那个年代最珍贵的糖果。奶香味浓郁，糖纸洁白可爱。谁家孩子能吃上大白兔，是值得炫耀的事。那甜甜的奶香味，是童年最甜蜜的记忆。",
+                "大白兔,奶糖,糖纸,奶香味,送礼,过年,拜年,满月酒",
+                "全国", 1.0f));
+
+        contexts.add(createEraContextWithKeywords(1960, 1960, 1969, "economy", 
+                "粮票布票", 
+                "计划经济年代，什么都要票。粮票、布票、油票、肉票，揣在怀里像宝贝一样。去供销社买东西，有钱没票也买不着。那一张张小小的票证，是那个时代的缩影。",
+                "粮票,布票,油票,肉票,票证,供销社,定量供应,副食本",
+                "全国", 0.9f));
+
+        contexts.add(createEraContextWithKeywords(1970, 1970, 1979, "work_life", 
+                "进厂当工人", 
+                "在长春，进一汽当工人是最荣耀的事。穿着蓝色的工作服，戴着工人帽，骑着自行车上下班。工厂里的大喇叭、食堂里的饭香、澡堂里的热气，构成了那个年代最真实的生活。",
+                "一汽工人,工作服,工人帽,自行车,工厂食堂,大喇叭,班组,师傅带徒弟",
+                "长春", 1.0f));
+
+        contexts.add(createEraContextWithKeywords(1970, 1970, 1979, "family_life", 
+                "火炕热乎", 
+                "东北的冬天离不开火炕。晚上一家人围坐在热炕上，唠嗑、纳鞋底、听广播。炕头最暖和的位置总是让给老人。那种从脚底暖到心头的感觉，是现在暖气无法替代的。",
+                "火炕,热乎,炕头,炕梢,火墙,烟筒,烧炕,扒炕,烀地瓜",
+                "东北", 1.0f));
+
+        contexts.add(createEraContextWithKeywords(1970, 1970, 1979, "technology", 
+                "半导体收音机", 
+                "一台半导体收音机，是家里最贵重的电器之一。每天收听新闻、天气预报、广播剧。小喇叭开始广播啦——这句话，是多少孩子每天最期待的声音。",
+                "半导体,收音机,广播,小喇叭,刘兰芳,单田芳,评书,红灯记",
+                "全国", 1.0f));
+
+        contexts.add(createEraContextWithKeywords(1970, 1970, 1979, "fashion", 
+                "三大件", 
+                "手表、自行车、缝纫机，是结婚的三大件。一块上海牌手表，一辆永久牌自行车，一台蜜蜂牌缝纫机，是那个年代最风光的嫁妆。",
+                "手表,自行车,缝纫机,上海牌,永久牌,蜜蜂牌,三大件,嫁妆",
+                "全国", 0.9f));
+
+        contexts.add(createEraContextWithKeywords(1970, 1970, 1979, "food", 
+                "杀年猪", 
+                "腊月里杀年猪，是东北农村最热闹的事。请来邻居帮忙，杀猪、褪毛、分肉。当天晚上吃杀猪菜，酸菜白肉血肠，热腾腾的铁锅，热闹闹的氛围。",
+                "杀年猪,杀猪菜,酸菜白肉,血肠,烀肉,灌血肠,分肉,腊月",
+                "东北", 1.0f));
+
+        contexts.add(createEraContextWithKeywords(1980, 1980, 1989, "technology", 
+                "黑白电视机", 
+                "12寸黑白电视机开始进入普通家庭。每到晚上，邻居们挤在小小的房间里看《霍元甲》《上海滩》。那闪烁的黑白画面，是多少人家饭后的欢乐时光。",
+                "黑白电视,12寸,霍元甲,上海滩,陈真,射雕英雄传,天线,雪花",
+                "全国", 1.0f));
+
+        contexts.add(createEraContextWithKeywords(1980, 1980, 1989, "fashion", 
+                "喇叭裤与蛤蟆镜", 
+                "年轻人开始追求时尚。喇叭裤裤脚宽宽，走起路来呼呼生风。蛤蟆镜戴着很酷，往往还贴着商标。留着长发，提着双卡录音机，是那个年代最潮的造型。",
+                "喇叭裤,蛤蟆镜,长发,录音机,迪斯科,邓丽君,港台歌曲,霹雳舞",
+                "全国", 1.0f));
+
+        contexts.add(createEraContextWithKeywords(1980, 1980, 1989, "food", 
+                "冰棒与冰棍", 
+                "夏天最盼望的是卖冰棒的吆喝声。绿豆冰棒、橘子汽水、奶油雪糕，几分钱一支。买一支攥在手里，舔着吃，那种冰凉的甜，是夏天最美好的记忆。",
+                "冰棒,冰棍,绿豆冰棒,橘子汽水,奶油雪糕,水果糖,卖冰棒的,推自行车",
+                "全国", 1.0f));
+
+        contexts.add(createEraContextWithKeywords(1980, 1980, 1989, "family_life", 
+                "筒子楼", 
+                "很多家庭搬进了筒子楼。一条长长的走廊，两边是一个个房间。公共厨房、公共水房、公共厕所。做饭时整条走廊飘着油烟味，邻居们边炒菜边聊天，热闹极了。",
+                "筒子楼,走廊,公共厨房,公共水房,油烟味,排队做饭,集体宿舍,家属楼",
+                "全国", 0.9f));
+
+        contexts.add(createEraContextWithKeywords(1980, 1980, 1989, "work_life", 
+                "下海经商", 
+                "改革开放带来了新的机会。有人辞去公职下海经商，有人摆起了地摊。红旗街、重庆路的市场越来越热闹。个体户、万元户，成为那个时代的新名词。",
+                "下海,个体户,万元户,摆地摊,重庆路,红旗街,批发市场,倒爷",
+                "长春", 0.9f));
+
+        contexts.add(createEraContextWithKeywords(1990, 1990, 1999, "technology", 
+                "彩色电视与VCD", 
+                "彩电开始普及，21寸直角平面是最受欢迎的。VCD机也出现了，租碟回家看电影成为新的娱乐方式。《泰坦尼克号》《古惑仔》，都是那个年代的热门碟片。",
+                "彩电,VCD,租碟,泰坦尼克号,古惑仔,遥控器,有线电视,闭路电视",
+                "全国", 1.0f));
+
+        contexts.add(createEraContextWithKeywords(1990, 1990, 1999, "technology", 
+                "BP机与大哥大", 
+                "腰间别着BP机（呼机），有人呼了就赶紧找电话回。有钱的老板手里拿着大哥大，砖头一样大，走到哪里都是焦点。移动通信开始改变人们的生活。",
+                "BP机,大哥大,呼机,数字机,汉显,公用电话,回电话,摩托罗拉",
+                "全国", 1.0f));
+
+        contexts.add(createEraContextWithKeywords(1990, 1990, 1999, "food", 
+                "街边小吃", 
+                "街边小吃越来越多。烤羊肉串的烟味飘香，铁板鱿鱼滋滋作响，麻辣烫热气腾腾。晚上的夜市热闹非凡，炸串、烤冷面、炒粉，都是长春人爱吃的。",
+                "烤串,铁板鱿鱼,麻辣烫,炸串,烤冷面,炒粉,夜市,路边摊",
+                "长春", 1.0f));
+
+        contexts.add(createEraContextWithKeywords(1990, 1990, 1999, "culture", 
+                "春晚与二人转", 
+                "每年春节联欢晚会是必看的。赵本山、巩汉林的小品让人笑不停。二人转在东北更是受欢迎，刘老根大舞台一票难求。东北人的幽默，从来都是从骨子里透出来的。",
+                "春晚,赵本山,巩汉林,二人转,刘老根,小沈阳,小品,东北幽默",
+                "东北", 1.0f));
+
+        contexts.add(createEraContextWithKeywords(2000, 2000, 2009, "technology", 
+                "手机与电脑", 
+                "手机越来越普及，从功能机到智能机。电脑也开始进入家庭，Windows XP、QQ聊天、网上冲浪，互联网时代到来了。网吧里坐满了年轻人，聊QQ、玩游戏、看电影。",
+                "手机,电脑,Windows XP,QQ,上网,网吧,聊天,游戏",
+                "全国", 1.0f));
+
+        contexts.add(createEraContextWithKeywords(2000, 2000, 2009, "family_life", 
+                "搬进新楼房", 
+                "越来越多的家庭搬进了新楼房。集中供暖、上下水方便、卫生间在屋里，生活质量大大提高。但也少了老邻居间的那份热闹，那种推门就进的亲切感。",
+                "新楼房,集中供暖,单元楼,防盗门,电梯,小区,物业费,搬家",
+                "全国", 0.9f));
+
+        contexts.add(createEraContextWithKeywords(2000, 2000, 2009, "food", 
+                "网购与外卖", 
+                "淘宝、京东等网购平台出现了，足不出户就能买遍全国。后来外卖也兴起了，手机一点，美食送到家。生活越来越方便，但也少了逛街的那份乐趣。",
+                "淘宝,网购,支付宝,外卖,快递,电商,货到付款,包邮",
+                "全国", 0.9f));
 
         return contexts;
     }
