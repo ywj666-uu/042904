@@ -1,0 +1,190 @@
+server:
+  port: 8080
+
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/silver_guardian?useUnicode=true&characterEncoding=utf-8&useSSL=false&serverTimezone=Asia/Shanghai
+    username: root
+    password: root
+  redis:
+    host: localhost
+    port: 6379
+    password: 
+    database: 0
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 100MB
+  mail:
+    host: smtp.example.com
+    port: 587
+    username: your-email@example.com
+    password: your-email-password
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+mybatis-plus:
+  mapper-locations: classpath:mapper/**/*.xml
+  type-aliases-package: com.yinfa.silverguardian.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      id-type: auto
+      logic-delete-field: is_deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+jwt:
+  secret: SilverGuardianSecretKey2024ForElderlyMentalHealthCare
+  expiration: 86400000
+  header: Authorization
+  prefix: Bearer
+
+nlp:
+  api:
+    url: https://api.example.com/nlp/sentiment
+    key: your-nlp-api-key
+
+voice:
+  api:
+    url: https://api.example.com/voice/analysis
+    key: your-voice-api-key
+
+emotion:
+  threshold:
+    depression: 0.7
+    anxiety: 0.6
+    loneliness: 0.5
+    happiness: 0.5
+  alert-level:
+    severe:
+      single-threshold: 0.9
+      combined-threshold: 1.5
+      auto-notify-guardian: true
+    moderate:
+      single-threshold: 0.8
+      require-two-thresholds: true
+    duplicate-check-hours: 1
+  keywords:
+    depression:
+      - 活着没意思
+      - 不想活
+      - 想死
+      - 结束自己
+      - 一了百了
+      - 没用
+      - 废物
+      - 累赘
+      - 没人要
+      - 被抛弃
+      - 绝望
+      - 无望
+      - 黑暗
+      - 深渊
+      - 痛苦不堪
+      - 抑郁
+      - 压抑
+      - 闷闷不乐
+      - 开心不起来
+      - 高兴不起来
+      - 孤单
+      - 孤独
+      - 没人陪
+      - 一个人
+      - 冷清
+    anxiety:
+      - 担心
+      - 害怕
+      - 恐惧
+      - 焦虑
+      - 不安
+      - 紧张
+      - 心慌
+      - 心跳快
+      - 睡不着
+      - 失眠
+      - 忧虑
+      - 发愁
+      - 怕出事
+      - 担心孩子
+      - 担心家人
+      - 烦躁
+      - 易怒
+      - 坐立不安
+      - 心神不宁
+    loneliness:
+      - 孤独
+      - 孤单
+      - 寂寞
+      - 冷清
+      - 空荡荡
+      - 没人说话
+      - 没人陪伴
+      - 孤零零
+      - 想念
+      - 思念
+      - 想孩子
+      - 盼着回来
+      - 老伙伴
+      - 老朋友
+      - 想聊天
+    happiness:
+      - 开心
+      - 高兴
+      - 快乐
+      - 幸福
+      - 满足
+      - 孩子们回来了
+      - 孙辈
+      - 孙子
+      - 孙女
+      - 外孙
+      - 聚会
+      - 热闹
+      - 温馨
+      - 暖心
+      - 散步
+      - 锻炼
+      - 下棋
+      - 打牌
+      - 跳广场舞
+      - 好吃
+      - 美味
+      - 满意
+      - 感谢
+    negation:
+      - 不
+      - 没
+      - 没有
+      - 别
+      - 别想
+      - 不用担心
+      - 不用担心
+  cache:
+    enabled: true
+    ttl-seconds: 86400
+    max-size: 10000
+    key-prefix: "emotion:analysis:"
+  nlp-service:
+    mode: "hybrid"
+    python-service-url: "http://localhost:8001"
+    timeout: 30000
+    fallback-to-keyword: true
+    confidence-threshold: 0.7
+
+notification:
+  emergency:
+    phone: 120
+    contact: guardian@example.com
+
+logging:
+  level:
+    com.yinfa.silverguardian: debug
+    org.springframework.web: info
