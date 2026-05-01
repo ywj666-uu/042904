@@ -46,10 +46,6 @@ try:
     from services.photo_analysis_service import (
         photo_analysis_service, 
         PhotoAnalysisResult,
-        CHANGCHUN_LANDMARKS,
-        CHANGCHUN_SCENT_KNOWLEDGE,
-        SEASON_SCENTS,
-        NOSTALGIA_MUSIC_KNOWLEDGE
     )
     HAS_PHOTO_ANALYSIS = True
 except ImportError as e:
@@ -154,12 +150,14 @@ class MusicSuggestion(BaseModel):
 
 class PhotoAnalysisResponse(BaseModel):
     success: bool
+    visual_features: Optional[Dict[str, Any]] = None
     landmark: Optional[Dict[str, Any]] = None
     scene: Optional[str] = None
     season: Optional[str] = None
     clothing_era: Optional[str] = None
     detected_keywords: Optional[List[str]] = None
     confidence: Optional[float] = None
+    match_reasons: Optional[List[str]] = None
     scent_suggestions: Optional[List[ScentSuggestion]] = None
     music_suggestions: Optional[List[MusicSuggestion]] = None
     era_context: Optional[Dict[str, Any]] = None
@@ -821,7 +819,7 @@ async def analyze_photo(
     with logger.trace_step("analyze_photo", "分析照片"):
         if file:
             image_bytes = await file.read()
-            result = photo_analysis_service.analyze_analyze_with_keywords(image_bytes, user_region=region)
+            result = photo_analysis_service.analyze_photo(image_bytes, user_region=region)
         elif image_url:
             result = photo_analysis_service.analyze_by_context(
                 era="1980s", 
@@ -858,14 +856,35 @@ async def analyze_photo(
             style=m.get("style", [])
         ))
     
+    visual_features_dict = None
+    if hasattr(result, 'visual_features') and result.visual_features:
+        vf = result.visual_features
+        visual_features_dict = {
+            "has_exif": vf.has_exif,
+            "exif_year": vf.exif_year,
+            "exif_date": vf.exif_date,
+            "avg_r": round(vf.avg_r, 2),
+            "avg_g": round(vf.avg_g, 2),
+            "avg_b": round(vf.avg_b, 2),
+            "brightness": round(vf.brightness, 4),
+            "color_temperature": round(vf.color_temperature, 0) if vf.color_temperature else None,
+            "saturation": round(vf.saturation, 4) if vf.saturation else None,
+            "is_monochrome": vf.is_monochrome,
+            "is_sepia": vf.is_sepia,
+            "inferred_season": vf.inferred_season,
+            "inferred_era": vf.inferred_era,
+        }
+    
     response = PhotoAnalysisResponse(
         success=result.success,
+        visual_features=visual_features_dict,
         landmark=result.landmark,
         scene=result.scene,
         season=result.season,
         clothing_era=result.clothing_era,
         detected_keywords=result.detected_keywords,
         confidence=result.confidence,
+        match_reasons=result.match_reasons if hasattr(result, 'match_reasons') else None,
         scent_suggestions=scent_suggestions,
         music_suggestions=music_suggestions,
         era_context=result.era_context,
