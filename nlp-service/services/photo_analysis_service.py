@@ -57,6 +57,35 @@ class ClothingEra(Enum):
 
 
 @dataclass
+class EraTexture:
+    contrast: float = 0.0
+    color_variance: float = 0.0
+    brightness_std: float = 0.0
+    texture_label: str = "neutral"
+
+
+@dataclass
+class VisualEmotionMapping:
+    emotion_tags: List[str] = field(default_factory=list)
+    era_bias: Dict[str, float] = field(default_factory=dict)
+    landmark_category_bias: Dict[str, float] = field(default_factory=dict)
+    scent_bias: Dict[str, float] = field(default_factory=dict)
+    mapping_reason: str = ""
+    confidence: float = 0.0
+
+
+@dataclass
+class SynesthesiaMapping:
+    cold_strength: float = 0.0
+    warm_strength: float = 0.0
+    green_strength: float = 0.0
+    cold_scent_boost: Dict[str, float] = field(default_factory=dict)
+    warm_scent_boost: Dict[str, float] = field(default_factory=dict)
+    natural_scent_boost: Dict[str, float] = field(default_factory=dict)
+    reasoning: List[str] = field(default_factory=list)
+
+
+@dataclass
 class VisualFeatures:
     has_exif: bool = False
     exif_year: Optional[int] = None
@@ -73,6 +102,10 @@ class VisualFeatures:
     
     is_monochrome: bool = False
     is_sepia: bool = False
+    
+    era_texture: EraTexture = field(default_factory=EraTexture)
+    emotion_mapping: VisualEmotionMapping = field(default_factory=VisualEmotionMapping)
+    synesthesia: SynesthesiaMapping = field(default_factory=SynesthesiaMapping)
     
     inferred_season: str = "unknown"
     inferred_era: str = "unknown"
@@ -104,6 +137,8 @@ class ChangchunLandmark:
     associated_sounds: List[str]
     
     visual_hints: Dict[str, Any] = field(default_factory=dict)
+    emotion_tags: List[str] = field(default_factory=list)
+    texture_preferences: List[str] = field(default_factory=list)
 
 
 CHANGCHUN_LANDMARKS: List[ChangchunLandmark] = [
@@ -122,7 +157,9 @@ CHANGCHUN_LANDMARKS: List[ChangchunLandmark] = [
             "dominant_colors": ["灰色", "金属色", "深蓝色"],
             "typical_seasons": ["spring", "summer", "autumn", "winter"],
             "era_weight": 1.2,
-        }
+        },
+        emotion_tags=["坚毅", "奋斗", "工业", "创业", "自豪"],
+        texture_preferences=["high_contrast", "low_saturation", "monochrome"],
     ),
     ChangchunLandmark(
         name="长春电影制片厂",
@@ -139,7 +176,9 @@ CHANGCHUN_LANDMARKS: List[ChangchunLandmark] = [
             "dominant_colors": ["黑色", "银色", "暖黄色"],
             "typical_seasons": ["spring", "summer", "autumn", "winter"],
             "era_weight": 1.1,
-        }
+        },
+        emotion_tags=["怀旧", "艺术", "浪漫", "梦想", "文艺"],
+        texture_preferences=["sepia", "warm_tone", "medium_contrast"],
     ),
     ChangchunLandmark(
         name="红旗街",
@@ -156,7 +195,9 @@ CHANGCHUN_LANDMARKS: List[ChangchunLandmark] = [
             "dominant_colors": ["多彩", "亮色调", "红色"],
             "typical_seasons": ["spring", "summer", "autumn", "winter"],
             "era_weight": 1.0,
-        }
+        },
+        emotion_tags=["温馨", "怀旧", "热闹", "生活", "甜蜜"],
+        texture_preferences=["warm_tone", "low_contrast", "colorful"],
     ),
     ChangchunLandmark(
         name="重庆路",
@@ -173,7 +214,9 @@ CHANGCHUN_LANDMARKS: List[ChangchunLandmark] = [
             "dominant_colors": ["暖色调", "红色", "金色"],
             "typical_seasons": ["spring", "summer", "autumn", "winter"],
             "era_weight": 1.0,
-        }
+        },
+        emotion_tags=["温馨", "热闹", "美食", "生活", "甜蜜"],
+        texture_preferences=["warm_tone", "colorful", "medium_contrast"],
     ),
     ChangchunLandmark(
         name="伪满皇宫",
@@ -190,7 +233,9 @@ CHANGCHUN_LANDMARKS: List[ChangchunLandmark] = [
             "dominant_colors": ["暗红色", "金色", "深棕色"],
             "typical_seasons": ["spring", "summer", "autumn", "winter"],
             "era_weight": 1.0,
-        }
+        },
+        emotion_tags=["历史", "庄重", "怀旧", "文化", "沉淀"],
+        texture_preferences=["high_contrast", "warm_tone", "sepia"],
     ),
     ChangchunLandmark(
         name="南湖公园",
@@ -207,7 +252,9 @@ CHANGCHUN_LANDMARKS: List[ChangchunLandmark] = [
             "dominant_colors": ["绿色", "蓝色", "粉色"],
             "typical_seasons": ["spring", "summer", "autumn"],
             "era_weight": 1.0,
-        }
+        },
+        emotion_tags=["自然", "轻松", "浪漫", "家庭", "活力"],
+        texture_preferences=["colorful", "high_saturation", "natural"],
     ),
     ChangchunLandmark(
         name="胜利公园",
@@ -224,7 +271,9 @@ CHANGCHUN_LANDMARKS: List[ChangchunLandmark] = [
             "dominant_colors": ["绿色", "棕色", "多彩"],
             "typical_seasons": ["spring", "summer", "autumn"],
             "era_weight": 0.9,
-        }
+        },
+        emotion_tags=["童年", "欢乐", "自然", "家庭", "轻松"],
+        texture_preferences=["colorful", "high_saturation", "medium_contrast"],
     ),
     ChangchunLandmark(
         name="吉林大学",
@@ -241,7 +290,9 @@ CHANGCHUN_LANDMARKS: List[ChangchunLandmark] = [
             "dominant_colors": ["灰色", "白色", "绿色"],
             "typical_seasons": ["spring", "summer", "autumn", "winter"],
             "era_weight": 1.0,
-        }
+        },
+        emotion_tags=["知识", "青春", "奋斗", "理想", "成长"],
+        texture_preferences=["medium_contrast", "natural", "academic"],
     ),
     ChangchunLandmark(
         name="东北师范大学",
@@ -258,7 +309,9 @@ CHANGCHUN_LANDMARKS: List[ChangchunLandmark] = [
             "dominant_colors": ["灰色", "白色", "绿色"],
             "typical_seasons": ["spring", "summer", "autumn", "winter"],
             "era_weight": 1.0,
-        }
+        },
+        emotion_tags=["知识", "青春", "教育", "理想", "成长"],
+        texture_preferences=["medium_contrast", "natural", "academic"],
     ),
     ChangchunLandmark(
         name="长春火车站",
@@ -275,7 +328,9 @@ CHANGCHUN_LANDMARKS: List[ChangchunLandmark] = [
             "dominant_colors": ["灰色", "黑色", "红色"],
             "typical_seasons": ["spring", "summer", "autumn", "winter"],
             "era_weight": 1.1,
-        }
+        },
+        emotion_tags=["离别", "重逢", "旅行", "乡愁", "时代"],
+        texture_preferences=["high_contrast", "low_saturation", "monochrome"],
     ),
     ChangchunLandmark(
         name="铁西区",
@@ -292,7 +347,9 @@ CHANGCHUN_LANDMARKS: List[ChangchunLandmark] = [
             "dominant_colors": ["灰色", "黑色", "深蓝色"],
             "typical_seasons": ["spring", "summer", "autumn", "winter"],
             "era_weight": 1.0,
-        }
+        },
+        emotion_tags=["坚毅", "奋斗", "工业", "工人", "时代"],
+        texture_preferences=["high_contrast", "low_saturation", "monochrome"],
     ),
     ChangchunLandmark(
         name="汽车城百货大楼",
@@ -309,9 +366,115 @@ CHANGCHUN_LANDMARKS: List[ChangchunLandmark] = [
             "dominant_colors": ["多彩", "亮色调", "红色"],
             "typical_seasons": ["spring", "summer", "autumn", "winter"],
             "era_weight": 1.2,
-        }
+        },
+        emotion_tags=["温馨", "怀旧", "80年代", "生活", "甜蜜"],
+        texture_preferences=["warm_tone", "colorful", "low_contrast"],
     ),
 ]
+
+VISUAL_EMOTION_RULES: List[Dict[str, Any]] = [
+    {
+        "name": "高对比度低饱和度 → 坚毅奋斗",
+        "conditions": {
+            "contrast_high": 0.6,
+            "saturation_low": 0.15,
+        },
+        "emotions": ["坚毅", "奋斗", "勇敢", "工业", "创业"],
+        "era_bias": {"1950s": 1.6, "1960s": 1.5, "1970s": 1.3},
+        "landmark_category_bias": {"industrial": 1.6, "historical": 1.3, "transportation": 1.4},
+        "scent_bias": {"钢铁味": 1.4, "机油味": 1.4, "柴油味": 1.4, "煤烟味": 1.3, "大锅饭菜香": 1.2},
+        "confidence": 0.85,
+        "reason": "视觉-情感映射: 高对比度、低饱和度 → 坚毅、奋斗 (工业时代特征)",
+    },
+    {
+        "name": "暖色调低对比度 → 温馨怀旧",
+        "conditions": {
+            "color_temperature_low": 3500,
+            "color_temperature_high": 5000,
+            "contrast_low": 0.2,
+            "contrast_high": 0.5,
+            "r_ratio_high": 1.05,
+        },
+        "emotions": ["温馨", "怀旧", "家庭", "生活", "甜蜜"],
+        "era_bias": {"1980s": 1.6, "1970s": 1.4, "1990s": 1.3},
+        "landmark_category_bias": {"commercial": 1.5, "culture": 1.4, "park": 1.3, "family": 1.6},
+        "scent_bias": {"新衣服味": 1.4, "糖果味": 1.3, "雪花膏味": 1.3, "烤串味": 1.2, "电影胶片味": 1.3},
+        "confidence": 0.80,
+        "reason": "视觉-情感映射: 暖色调、低对比度 → 温馨、怀旧 (家庭生活特征)",
+    },
+    {
+        "name": "黑白照片 → 坚毅怀旧",
+        "conditions": {
+            "is_monochrome": True,
+        },
+        "emotions": ["坚毅", "怀旧", "历史", "时代", "庄重"],
+        "era_bias": {"1950s": 1.5, "1960s": 1.4, "1970s": 1.3},
+        "landmark_category_bias": {"industrial": 1.5, "historical": 1.5, "transportation": 1.4},
+        "scent_bias": {"钢铁味": 1.3, "机油味": 1.3, "煤烟味": 1.4, "窝窝头味": 1.2, "酸菜白肉味": 1.2},
+        "confidence": 0.75,
+        "reason": "视觉-情感映射: 黑白照片 → 坚毅、怀旧 (历史时代特征)",
+    },
+    {
+        "name": "棕褐色照片 → 温馨怀旧",
+        "conditions": {
+            "is_sepia": True,
+        },
+        "emotions": ["温馨", "怀旧", "家庭", "老照片", "回忆"],
+        "era_bias": {"1960s": 1.4, "1970s": 1.5, "1980s": 1.4},
+        "landmark_category_bias": {"commercial": 1.4, "culture": 1.5, "park": 1.3, "education": 1.3},
+        "scent_bias": {"旧纸张味": 1.4, "胶片味": 1.3, "雪花膏味": 1.2, "糖果味": 1.2},
+        "confidence": 0.70,
+        "reason": "视觉-情感映射: 棕褐色老照片 → 温馨、怀旧 (家庭回忆特征)",
+    },
+    {
+        "name": "高饱和度多彩 → 活力甜蜜",
+        "conditions": {
+            "saturation_high": 0.3,
+            "brightness_high": 0.4,
+        },
+        "emotions": ["活力", "甜蜜", "快乐", "青春", "多彩"],
+        "era_bias": {"1980s": 1.3, "1990s": 1.5, "2000s": 1.6},
+        "landmark_category_bias": {"park": 1.5, "commercial": 1.4, "education": 1.3, "culture": 1.3},
+        "scent_bias": {"奶油雪糕味": 1.4, "果味汽水味": 1.3, "羊肉串味": 1.3, "火锅味": 1.2, "奶茶味": 1.2},
+        "confidence": 0.75,
+        "reason": "视觉-情感映射: 高饱和度、多彩 → 活力、甜蜜 (青春时代特征)",
+    },
+]
+
+SYNESTHESIA_RULES: Dict[str, Any] = {
+    "cold_tone": {
+        "name": "冷色调 → 寒冷气味增强",
+        "conditions": {
+            "b_ratio_high": 1.08,
+            "color_temperature_low": 4500,
+        },
+        "cold_scents": ["煤烟味", "冻梨味", "腌菜味", "蜂窝煤味", "柴油味", "钢铁味"],
+        "boost_base": 1.3,
+        "reason_template": "感官通感: 冷色调(蓝色分量高/色温低) → 提升寒冷相关气味权重: {scent}",
+    },
+    "warm_tone": {
+        "name": "暖色调 → 温馨气味增强",
+        "conditions": {
+            "r_ratio_high": 1.08,
+            "color_temperature_low": 4000,
+            "color_temperature_high": 5500,
+        },
+        "warm_scents": ["烤串味", "火锅味", "糖果味", "奶油雪糕味", "新衣服味", "爆米花味"],
+        "boost_base": 1.25,
+        "reason_template": "感官通感: 暖色调(红色分量高) → 提升温馨相关气味权重: {scent}",
+    },
+    "green_tone": {
+        "name": "高绿色分量 → 自然气味增强",
+        "conditions": {
+            "g_ratio_high": 1.08,
+            "brightness_medium_low": 0.3,
+            "brightness_medium_high": 0.7,
+        },
+        "natural_scents": ["青草香", "泥土味", "荷花香", "花草香", "树叶味"],
+        "boost_base": 1.35,
+        "reason_template": "感官通感: 高绿色分量 → 提升自然相关气味权重: {scent}",
+    },
+}
 
 CHANGCHUN_SCENT_KNOWLEDGE: Dict[str, Dict[str, Any]] = {
     "1950s": {
@@ -604,8 +767,14 @@ class VisualFeatureAnalyzer:
             
             self._deduce_from_visual_features(features)
             
+            self._compute_visual_emotion_mapping(features)
+            
+            self._compute_synesthesia_mapping(features)
+            
             logger.info(f"视觉特征提取完成: 亮度={features.brightness:.3f}, 色温={features.color_temperature:.0f}K, "
-                       f"单色={features.is_monochrome}, 棕褐色={features.is_sepia}")
+                       f"单色={features.is_monochrome}, 棕褐色={features.is_sepia}, "
+                       f"情感标签={features.emotion_mapping.emotion_tags}, "
+                       f"寒冷强度={features.synesthesia.cold_strength:.2f}")
             
         except Exception as e:
             logger.error(f"视觉特征提取失败: {e}")
@@ -660,6 +829,29 @@ class VisualFeatureAnalyzer:
             
             features.brightness = (0.299 * features.avg_r + 0.587 * features.avg_g + 0.114 * features.avg_b) / 255.0
             
+            brightness_values = []
+            r_values, g_values, b_values = [], [], []
+            for r, g, b in pixels:
+                brightness = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+                brightness_values.append(brightness)
+                r_values.append(r / 255.0)
+                g_values.append(g / 255.0)
+                b_values.append(b / 255.0)
+            
+            import statistics
+            if len(brightness_values) > 1:
+                brightness_std = statistics.stdev(brightness_values)
+                features.contrast = brightness_std * 3.0
+                features.era_texture.brightness_std = brightness_std
+                features.era_texture.contrast = features.contrast
+            
+            if len(r_values) > 1:
+                r_std = statistics.stdev(r_values)
+                g_std = statistics.stdev(g_values)
+                b_std = statistics.stdev(b_values)
+                color_variance = (r_std + g_std + b_std) / 3.0
+                features.era_texture.color_variance = color_variance
+            
             avg_gray = (features.avg_r + features.avg_g + features.avg_b) / 3.0
             if avg_gray > 0:
                 r_ratio = features.avg_r / avg_gray
@@ -687,9 +879,16 @@ class VisualFeatureAnalyzer:
                 features.feature_scores['g_ratio'] = g_ratio
                 features.feature_scores['b_ratio'] = b_ratio
             
+            if features.contrast > 0.6:
+                features.era_texture.texture_label = "high_contrast"
+            elif features.contrast < 0.35:
+                features.era_texture.texture_label = "low_contrast"
+            else:
+                features.era_texture.texture_label = "medium_contrast"
+            
             logger.info(f"颜色分析: R={features.avg_r:.1f}, G={features.avg_g:.1f}, B={features.avg_b:.1f}, "
                        f"亮度={features.brightness:.3f}, 色温={features.color_temperature:.0f}K, "
-                       f"饱和度={features.saturation:.3f}")
+                       f"饱和度={features.saturation:.3f}, 对比度={features.contrast:.3f}")
             
         except Exception as e:
             logger.error(f"颜色特征分析失败: {e}")
@@ -812,6 +1011,221 @@ class VisualFeatureAnalyzer:
         features.feature_scores['era_scores'] = era_score
         
         logger.info(f"视觉推断: 季节={features.inferred_season}, 年代={features.inferred_era}")
+    
+    def _compute_visual_emotion_mapping(self, features: VisualFeatures):
+        best_match = None
+        best_score = 0.0
+        
+        r_ratio = features.feature_scores.get('r_ratio', 1.0)
+        g_ratio = features.feature_scores.get('g_ratio', 1.0)
+        b_ratio = features.feature_scores.get('b_ratio', 1.0)
+        
+        for rule in VISUAL_EMOTION_RULES:
+            conditions = rule.get('conditions', {})
+            score = 0.0
+            matched = True
+            mapping_reasons = []
+            
+            if 'contrast_high' in conditions:
+                if features.contrast >= conditions['contrast_high']:
+                    score += 0.3
+                    mapping_reasons.append(f"对比度={features.contrast:.3f} >= {conditions['contrast_high']}")
+                else:
+                    matched = False
+            
+            if 'contrast_low' in conditions and matched:
+                if conditions['contrast_low'] <= features.contrast <= conditions.get('contrast_high', 1.0):
+                    score += 0.2
+                    mapping_reasons.append(f"对比度={features.contrast:.3f} 在范围内")
+                else:
+                    matched = False
+            
+            if 'saturation_low' in conditions and matched:
+                if features.saturation <= conditions['saturation_low']:
+                    score += 0.25
+                    mapping_reasons.append(f"饱和度={features.saturation:.3f} <= {conditions['saturation_low']}")
+                else:
+                    matched = False
+            
+            if 'saturation_high' in conditions and matched:
+                if features.saturation >= conditions['saturation_high']:
+                    score += 0.25
+                    mapping_reasons.append(f"饱和度={features.saturation:.3f} >= {conditions['saturation_high']}")
+                else:
+                    matched = False
+            
+            if 'color_temperature_low' in conditions and matched:
+                if 'color_temperature_high' in conditions:
+                    if conditions['color_temperature_low'] <= features.color_temperature <= conditions['color_temperature_high']:
+                        score += 0.2
+                        mapping_reasons.append(f"色温={features.color_temperature:.0f}K 在范围内")
+                    else:
+                        matched = False
+                else:
+                    if features.color_temperature <= conditions['color_temperature_low']:
+                        score += 0.2
+                        mapping_reasons.append(f"色温={features.color_temperature:.0f}K <= {conditions['color_temperature_low']}")
+                    else:
+                        matched = False
+            
+            if 'r_ratio_high' in conditions and matched:
+                if r_ratio >= conditions['r_ratio_high']:
+                    score += 0.15
+                    mapping_reasons.append(f"红/灰比={r_ratio:.2f} >= {conditions['r_ratio_high']}")
+            
+            if 'is_monochrome' in conditions and matched:
+                if features.is_monochrome == conditions['is_monochrome']:
+                    score += 0.3
+                    mapping_reasons.append("黑白照片")
+                else:
+                    matched = False
+            
+            if 'is_sepia' in conditions and matched:
+                if features.is_sepia == conditions['is_sepia']:
+                    score += 0.25
+                    mapping_reasons.append("棕褐色老照片")
+                else:
+                    matched = False
+            
+            if matched and score > best_score:
+                best_score = score
+                best_match = rule
+                best_match['_reasons'] = mapping_reasons
+        
+        if best_match:
+            emotions = best_match.get('emotions', [])
+            era_bias = best_match.get('era_bias', {})
+            landmark_category_bias = best_match.get('landmark_category_bias', {})
+            scent_bias = best_match.get('scent_bias', {})
+            confidence = best_match.get('confidence', 0.7)
+            reason = best_match.get('reason', '')
+            mapping_reasons = best_match.get('_reasons', [])
+            
+            full_reason = reason
+            if mapping_reasons:
+                full_reason += " [" + ", ".join(mapping_reasons) + "]"
+            
+            features.emotion_mapping = VisualEmotionMapping(
+                emotion_tags=emotions,
+                era_bias=era_bias,
+                landmark_category_bias=landmark_category_bias,
+                scent_bias=scent_bias,
+                mapping_reason=full_reason,
+                confidence=confidence,
+            )
+            
+            logger.info(f"视觉-情感映射: 情感标签={emotions}, 置信度={confidence:.2f}")
+            logger.info(f"映射原因: {full_reason}")
+        else:
+            features.emotion_mapping = VisualEmotionMapping(
+                emotion_tags=["中性"],
+                era_bias={},
+                landmark_category_bias={},
+                scent_bias={},
+                mapping_reason="未匹配到特定情感规则，使用中性情感",
+                confidence=0.5,
+            )
+            logger.info("未匹配到特定情感规则，使用中性情感")
+    
+    def _compute_synesthesia_mapping(self, features: VisualFeatures):
+        synesthesia = SynesthesiaMapping()
+        
+        r_ratio = features.feature_scores.get('r_ratio', 1.0)
+        g_ratio = features.feature_scores.get('g_ratio', 1.0)
+        b_ratio = features.feature_scores.get('b_ratio', 1.0)
+        temperature = features.color_temperature
+        
+        cold_rule = SYNESTHESIA_RULES.get('cold_tone', {})
+        cold_conditions = cold_rule.get('conditions', {})
+        
+        is_cold_tone = False
+        cold_strength = 0.0
+        
+        if cold_conditions.get('b_ratio_high', 1.08) and b_ratio >= cold_conditions.get('b_ratio_high', 1.08):
+            is_cold_tone = True
+            cold_strength += (b_ratio - 1.0) * 2
+        
+        if cold_conditions.get('color_temperature_low', 4500) and temperature <= cold_conditions.get('color_temperature_low', 4500):
+            is_cold_tone = True
+            cold_strength += max(0, (4500 - temperature) / 1000)
+        
+        if is_cold_tone:
+            synesthesia.cold_strength = min(1.0, cold_strength)
+            boost_base = cold_rule.get('boost_base', 1.3)
+            cold_scents = cold_rule.get('cold_scents', [])
+            reason_template = cold_rule.get('reason_template', '')
+            
+            for scent in cold_scents:
+                boost = boost_base + (cold_strength * 0.3)
+                synesthesia.cold_scent_boost[scent] = boost
+                if reason_template:
+                    synesthesia.reasoning.append(reason_template.format(scent=scent))
+            
+            logger.info(f"感官通感: 冷色调检测，寒冷强度={synesthesia.cold_strength:.2f}")
+            logger.info(f"寒冷气味增强: {list(synesthesia.cold_scent_boost.keys())}")
+        
+        warm_rule = SYNESTHESIA_RULES.get('warm_tone', {})
+        warm_conditions = warm_rule.get('conditions', {})
+        
+        is_warm_tone = False
+        warm_strength = 0.0
+        
+        if warm_conditions.get('r_ratio_high', 1.08) and r_ratio >= warm_conditions.get('r_ratio_high', 1.08):
+            is_warm_tone = True
+            warm_strength += (r_ratio - 1.0) * 2
+        
+        temp_low = warm_conditions.get('color_temperature_low', 4000)
+        temp_high = warm_conditions.get('color_temperature_high', 5500)
+        if temp_low <= temperature <= temp_high:
+            is_warm_tone = True
+            warm_strength += 0.3
+        
+        if is_warm_tone:
+            synesthesia.warm_strength = min(1.0, warm_strength)
+            boost_base = warm_rule.get('boost_base', 1.25)
+            warm_scents = warm_rule.get('warm_scents', [])
+            reason_template = warm_rule.get('reason_template', '')
+            
+            for scent in warm_scents:
+                boost = boost_base + (warm_strength * 0.25)
+                synesthesia.warm_scent_boost[scent] = boost
+                if reason_template:
+                    synesthesia.reasoning.append(reason_template.format(scent=scent))
+            
+            logger.info(f"感官通感: 暖色调检测，温暖强度={synesthesia.warm_strength:.2f}")
+            logger.info(f"温暖气味增强: {list(synesthesia.warm_scent_boost.keys())}")
+        
+        green_rule = SYNESTHESIA_RULES.get('green_tone', {})
+        green_conditions = green_rule.get('conditions', {})
+        
+        is_green_tone = False
+        green_strength = 0.0
+        
+        if green_conditions.get('g_ratio_high', 1.08) and g_ratio >= green_conditions.get('g_ratio_high', 1.08):
+            is_green_tone = True
+            green_strength += (g_ratio - 1.0) * 2
+        
+        bright_low = green_conditions.get('brightness_medium_low', 0.3)
+        bright_high = green_conditions.get('brightness_medium_high', 0.7)
+        if bright_low <= features.brightness <= bright_high:
+            green_strength += 0.2
+        
+        if is_green_tone:
+            synesthesia.green_strength = min(1.0, green_strength)
+            boost_base = green_rule.get('boost_base', 1.35)
+            natural_scents = green_rule.get('natural_scents', [])
+            reason_template = green_rule.get('reason_template', '')
+            
+            for scent in natural_scents:
+                boost = boost_base + (green_strength * 0.2)
+                synesthesia.natural_scent_boost[scent] = boost
+                if reason_template:
+                    synesthesia.reasoning.append(reason_template.format(scent=scent))
+            
+            logger.info(f"感官通感: 高绿色分量检测，自然强度={synesthesia.green_strength:.2f}")
+            logger.info(f"自然气味增强: {list(synesthesia.natural_scent_boost.keys())}")
+        
+        features.synesthesia = synesthesia
 
 
 class WeightedMatcher:
@@ -821,6 +1235,13 @@ class WeightedMatcher:
     def match_landmark(self, features: VisualFeatures, user_region: str = "长春") -> Tuple[Optional[ChangchunLandmark], float, List[str]]:
         match_scores = []
         match_reasons = []
+        
+        emotion_mapping = features.emotion_mapping
+        era_bias = emotion_mapping.era_bias if emotion_mapping else {}
+        category_bias = emotion_mapping.landmark_category_bias if emotion_mapping else {}
+        emotion_tags = emotion_mapping.emotion_tags if emotion_mapping else []
+        
+        texture_label = features.era_texture.texture_label
         
         for landmark in CHANGCHUN_LANDMARKS:
             score = 0.5
@@ -840,8 +1261,39 @@ class WeightedMatcher:
                 if landmark.era_start <= era_year <= landmark.era_end:
                     visual_hints = landmark.visual_hints
                     era_weight = visual_hints.get('era_weight', 1.0)
+                    
+                    extra_bias = era_bias.get(inferred_era, 1.0)
+                    if extra_bias > 1.0:
+                        era_weight *= extra_bias
+                        reasons.append(f"年代情感偏置: {inferred_era} (权重×{extra_bias:.1f})")
+                    
                     score += 0.2 * era_weight
                     reasons.append(f"年代匹配: {inferred_era}")
+            
+            if landmark.category in category_bias:
+                cat_bias = category_bias[landmark.category]
+                score += 0.15 * cat_bias
+                reasons.append(f"类别情感偏置: {landmark.category} (权重×{cat_bias:.1f})")
+            
+            if emotion_tags and landmark.emotion_tags:
+                common_emotions = set(emotion_tags) & set(landmark.emotion_tags)
+                if common_emotions:
+                    emotion_match_score = len(common_emotions) * 0.08
+                    score += emotion_match_score
+                    reasons.append(f"情感标签匹配: {', '.join(common_emotions)}")
+            
+            if texture_label and landmark.texture_preferences:
+                if texture_label in landmark.texture_preferences:
+                    score += 0.12
+                    reasons.append(f"质感偏好匹配: {texture_label}")
+                
+                if features.is_monochrome and "monochrome" in landmark.texture_preferences:
+                    score += 0.1
+                    reasons.append("质感偏好匹配: 黑白照片风格")
+                
+                if features.is_sepia and "sepia" in landmark.texture_preferences:
+                    score += 0.08
+                    reasons.append("质感偏好匹配: 棕褐色老照片风格")
             
             if features.is_monochrome:
                 if landmark.category in ['industrial', 'historical', 'transportation']:
@@ -870,6 +1322,46 @@ class WeightedMatcher:
         scents = []
         match_reasons = []
         
+        synesthesia = features.synesthesia
+        emotion_mapping = features.emotion_mapping
+        
+        cold_boost = synesthesia.cold_scent_boost if synesthesia else {}
+        warm_boost = synesthesia.warm_scent_boost if synesthesia else {}
+        natural_boost = synesthesia.natural_scent_boost if synesthesia else {}
+        synesthesia_reasons = synesthesia.reasoning if synesthesia else []
+        
+        scent_bias = emotion_mapping.scent_bias if emotion_mapping else {}
+        
+        if synesthesia_reasons:
+            match_reasons.extend(synesthesia_reasons)
+        
+        def apply_boosts(scent_name: str, base_score: float) -> Tuple[float, List[str]]:
+            final_score = base_score
+            boost_reasons = []
+            
+            if scent_name in cold_boost:
+                boost = cold_boost[scent_name]
+                final_score *= boost
+                boost_reasons.append(f"感官通感[冷色调]: {scent_name} ×{boost:.2f}")
+            
+            if scent_name in warm_boost:
+                boost = warm_boost[scent_name]
+                final_score *= boost
+                boost_reasons.append(f"感官通感[暖色调]: {scent_name} ×{boost:.2f}")
+            
+            if scent_name in natural_boost:
+                boost = natural_boost[scent_name]
+                final_score *= boost
+                boost_reasons.append(f"感官通感[自然色调]: {scent_name} ×{boost:.2f}")
+            
+            for key, bias in scent_bias.items():
+                if key in scent_name or scent_name in key:
+                    final_score *= bias
+                    boost_reasons.append(f"情感偏置: {scent_name} ×{bias:.2f}")
+                    break
+            
+            return final_score, boost_reasons
+        
         if era in CHANGCHUN_SCENT_KNOWLEDGE:
             era_data = CHANGCHUN_SCENT_KNOWLEDGE[era]
             vm = era_data.get('visual_match', {})
@@ -883,17 +1375,32 @@ class WeightedMatcher:
                 if features.is_sepia:
                     score *= vm.get('sepia_weight', 1.0)
                 
+                scent_name = scent.get('name', '')
+                final_score, boost_reasons = apply_boosts(scent_name, score)
+                
+                if boost_reasons:
+                    match_reasons.extend(boost_reasons)
+                
                 scents.append({
                     **scent,
-                    "score": score,
+                    "score": final_score,
                     "source": "era",
+                    "boost_applied": len(boost_reasons) > 0,
                 })
             
             for scent in era_data.get('food_scents', []):
+                scent_name = scent.get('name', '')
+                base_score = scent.get('intensity', 0.5) * 0.9
+                final_score, boost_reasons = apply_boosts(scent_name, base_score)
+                
+                if boost_reasons:
+                    match_reasons.extend(boost_reasons)
+                
                 scents.append({
                     **scent,
-                    "score": scent.get('intensity', 0.5) * 0.9,
+                    "score": final_score,
                     "source": "food",
+                    "boost_applied": len(boost_reasons) > 0,
                 })
         
         if season in SEASON_VISUAL_RULES:
@@ -911,24 +1418,39 @@ class WeightedMatcher:
             
             for scent in season_data.get('scents', []):
                 weight = scent.get('visual_match_weight', 1.0)
+                scent_name = scent["name"]
+                base_score = scent.get('intensity', 0.5) * weight * visual_match
+                final_score, boost_reasons = apply_boosts(scent_name, base_score)
+                
+                if boost_reasons:
+                    match_reasons.extend(boost_reasons)
+                
                 scents.append({
                     "name": scent["name"],
                     "description": scent["description"],
                     "intensity": scent["intensity"],
                     "region": scent.get("region"),
-                    "score": scent.get('intensity', 0.5) * weight * visual_match,
+                    "score": final_score,
                     "source": "season",
+                    "boost_applied": len(boost_reasons) > 0,
                 })
         
         if landmark:
             for scent_name in landmark.scents:
+                base_score = 0.7
+                final_score, boost_reasons = apply_boosts(scent_name, base_score)
+                
+                if boost_reasons:
+                    match_reasons.extend(boost_reasons)
+                
                 scents.append({
                     "name": scent_name,
                     "description": f"与{landmark.name}相关的气味",
                     "intensity": 0.7,
                     "region": landmark.region,
-                    "score": 0.7,
+                    "score": final_score,
                     "source": "landmark",
+                    "boost_applied": len(boost_reasons) > 0,
                 })
         
         scents.sort(key=lambda x: x.get('score', 0), reverse=True)

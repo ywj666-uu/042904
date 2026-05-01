@@ -46,6 +46,7 @@ try:
     from services.photo_analysis_service import (
         photo_analysis_service, 
         PhotoAnalysisResult,
+        CHANGCHUN_LANDMARKS,
     )
     HAS_PHOTO_ANALYSIS = True
 except ImportError as e:
@@ -869,11 +870,44 @@ async def analyze_photo(
             "brightness": round(vf.brightness, 4),
             "color_temperature": round(vf.color_temperature, 0) if vf.color_temperature else None,
             "saturation": round(vf.saturation, 4) if vf.saturation else None,
+            "contrast": round(vf.contrast, 4) if vf.contrast else None,
             "is_monochrome": vf.is_monochrome,
             "is_sepia": vf.is_sepia,
             "inferred_season": vf.inferred_season,
             "inferred_era": vf.inferred_era,
         }
+        
+        if hasattr(vf, 'era_texture') and vf.era_texture:
+            et = vf.era_texture
+            visual_features_dict["era_texture"] = {
+                "contrast": round(et.contrast, 4),
+                "color_variance": round(et.color_variance, 4),
+                "brightness_std": round(et.brightness_std, 4),
+                "texture_label": et.texture_label,
+            }
+        
+        if hasattr(vf, 'emotion_mapping') and vf.emotion_mapping:
+            em = vf.emotion_mapping
+            visual_features_dict["emotion_mapping"] = {
+                "emotion_tags": em.emotion_tags,
+                "era_bias": em.era_bias,
+                "landmark_category_bias": em.landmark_category_bias,
+                "scent_bias": em.scent_bias,
+                "mapping_reason": em.mapping_reason,
+                "confidence": round(em.confidence, 4) if em.confidence else None,
+            }
+        
+        if hasattr(vf, 'synesthesia') and vf.synesthesia:
+            sy = vf.synesthesia
+            visual_features_dict["synesthesia"] = {
+                "cold_strength": round(sy.cold_strength, 4),
+                "warm_strength": round(sy.warm_strength, 4),
+                "green_strength": round(sy.green_strength, 4),
+                "cold_scent_boost": sy.cold_scent_boost,
+                "warm_scent_boost": sy.warm_scent_boost,
+                "natural_scent_boost": sy.natural_scent_boost,
+                "reasoning": sy.reasoning,
+            }
     
     response = PhotoAnalysisResponse(
         success=result.success,
