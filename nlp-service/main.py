@@ -1,17 +1,23 @@
 """
-银发守护NLP情感分析微服务 - 深度重构版本
+银发守护NLP情感分析微服务 - 深度重构版本（五感沉浸式体验）
 功能：
 - 文本情感分析（BERT/RoBERTa + 否定词识别）
 - 独立ASR语音识别服务（Whisper）
 - 多模态融合引擎（文本+语音特征）
+- 老照片视觉分析（地标识别、季节识别、年代识别）
+- 五感沉浸式体验（气味模拟、音乐推荐）
+- 长春地域气味知识库
+- 怀旧音乐推荐引擎
 - 配置中心管理
 - 增强日志与异常处理
 """
 import time
 import uuid
 import io
+import os
 from typing import Optional, Dict, Any, List
 from pathlib import Path
+from datetime import datetime
 
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Query, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
@@ -35,6 +41,20 @@ from core.logging_config import (
     FallbackStrategy
 )
 from services import sentiment_service
+
+try:
+    from services.photo_analysis_service import (
+        photo_analysis_service, 
+        PhotoAnalysisResult,
+        CHANGCHUN_LANDMARKS,
+        CHANGCHUN_SCENT_KNOWLEDGE,
+        SEASON_SCENTS,
+        NOSTALGIA_MUSIC_KNOWLEDGE
+    )
+    HAS_PHOTO_ANALYSIS = True
+except ImportError as e:
+    HAS_PHOTO_ANALYSIS = False
+    logger.warning(f"照片分析服务不可用: {e}")
 
 
 class SentimentRequest(BaseModel):
@@ -104,6 +124,85 @@ class ConfigResponse(BaseModel):
     key: str
     message: str
     trace_id: Optional[str] = None
+
+
+
+class FiveSensesRequest(BaseModel):
+    era: Optional[str] = None
+    region: Optional[str] = "长春"
+    season: Optional[str] = None
+    landmark: Optional[str] = None
+    user_id: Optional[int] = None
+
+
+class ScentSuggestion(BaseModel):
+    name: str
+    description: str
+    intensity: float
+    source: str
+    region: Optional[str] = None
+
+
+class MusicSuggestion(BaseModel):
+    name: str
+    artist: str
+    year: int
+    mood: str
+    description: str
+    style: List[str] = []
+
+
+class PhotoAnalysisResponse(BaseModel):
+    success: bool
+    landmark: Optional[Dict[str, Any]] = None
+    scene: Optional[str] = None
+    season: Optional[str] = None
+    clothing_era: Optional[str] = None
+    detected_keywords: Optional[List[str]] = None
+    confidence: Optional[float] = None
+    scent_suggestions: Optional[List[ScentSuggestion]] = None
+    music_suggestions: Optional[List[MusicSuggestion]] = None
+    era_context: Optional[Dict[str, Any]] = None
+    error_message: Optional[str] = None
+    processing_time_ms: Optional[float] = None
+    trace_id: Optional[str] = None
+
+
+class FiveSensesResponse(BaseModel):
+    success: bool
+    era: str
+    region: str
+    season: str
+    landmark: Optional[Dict[str, Any]] = None
+    scent_suggestions: List[ScentSuggestion] = []
+    music_suggestions: List[MusicSuggestion] = []
+    scent_knowledge: Optional[Dict[str, Any]] = None
+    music_knowledge: Optional[Dict[str, Any]] = None
+    nostalgic_prompt: Optional[str] = None
+    processing_time_ms: Optional[float] = None
+    trace_id: Optional[str] = None
+
+
+class LandmarkInfo(BaseModel):
+    name: str
+    name_en: str
+    category: str
+    era_start: int
+    era_end: int
+    keywords: List[str]
+    region: str
+    description: str
+    scents: List[str]
+    associated_sounds: List[str]
+
+
+class NostalgicPromptRequest(BaseModel):
+    era: str
+    region: str = "长春"
+    season: Optional[str] = None
+    scent: Optional[str] = None
+    music: Optional[str] = None
+    user_emotion: Optional[str] = None
 
 
 class ErrorStatsResponse(BaseModel):
@@ -612,6 +711,11 @@ async def get_error_stats(window_hours: int = Query(24, ge=1, le=168),
 async def get_full_status(trace_id: Optional[str] = Query(None)):
     trace_id = get_trace_id(trace_id)
     
+    photo_analysis_status = {
+        "available": HAS_PHOTO_ANALYSIS,
+        "landmarks_count": len(CHANGCHUN_LANDMARKS) if HAS_PHOTO_ANALYSIS else 0,
+    }
+    
     return {
         "trace_id": trace_id,
         "timestamp": time.time(),
@@ -619,6 +723,7 @@ async def get_full_status(trace_id: Optional[str] = Query(None)):
             "sentiment_model": model_manager.get_model_status(),
             "asr_service": asr_service.get_status(),
             "fusion_engine": fusion_engine.get_status(),
+            "photo_analysis": photo_analysis_status,
         },
         "config": {
             "loaded": config_manager._config_loaded,
@@ -629,12 +734,358 @@ async def get_full_status(trace_id: Optional[str] = Query(None)):
     }
 
 
+def get_current_season() -> str:
+    month = datetime.now().month
+    if 3 <= month <= 5:
+        return "spring"
+    elif 6 <= month <= 8:
+        return "summer"
+    elif 9 <= month <= 11:
+        return "autumn"
+    else:
+        return "winter"
+
+
+def generate_nostalgic_prompt(era: str, region: str, season: str, 
+                               landmark: Optional[Dict[str, Any]] = None,
+                               scent: Optional[str] = None,
+                               music: Optional[str] = None) -> str:
+    import random
+    
+    era_name_map = {
+        "1950s": "五十年代", "1960s": "六十年代", 
+        "1970s": "七十年代", "1980s": "八十年代", 
+        "1990s": "九十年代", "2000s": "两千年后"
+    }
+    
+    season_name_map = {
+        "spring": "春天", "summer": "夏天",
+        "autumn": "秋天", "winter": "冬天"
+    }
+    
+    era_name = era_name_map.get(era, era)
+    season_name = season_name_map.get(season, "")
+    
+    prompts = []
+    
+    if landmark:
+        landmark_name = landmark.get("name", "")
+        prompts.append(f"您还记得{era_name}在{region}的{landmark_name}吗？")
+        prompts.append(f"说起{landmark_name}，您最先想到的是什么？")
+        prompts.append(f"在{landmark_name}发生过什么让您难忘的事？")
+    
+    if scent:
+        prompts.append(f"想起{scent}的味道，嘴里是什么感觉？")
+        prompts.append(f"您还记得{scent}的味道吗？")
+        prompts.append(f"那种{scent}的香气现在还能回想起来吗？")
+    
+    if music:
+        prompts.append(f"您还记得{music}这首歌吗？")
+        prompts.append(f"听到{music}，您最先想到的是什么？")
+    
+    if season:
+        prompts.append(f"在{region}的{season_name}，您最常做什么？")
+        prompts.append(f"想起{era_name}{region}的{season_name}，心里是什么感觉？")
+    
+    if not prompts:
+        prompts = [
+            f"您还记得{era_name}的{region}吗？",
+            f"说起{era_name}，您印象最深的是什么？",
+            f"在{era_name}的{region}，发生过什么让您难忘的事？"
+        ]
+    
+    return random.choice(prompts)
+
+
+@app.post("/photo/analyze", response_model=PhotoAnalysisResponse)
+@handle_error(fallback_strategy=FallbackStrategy.RETURN_DEFAULT, default_result={
+    "success": False,
+    "error_message": "照片分析服务不可用"
+})
+async def analyze_photo(
+    file: Optional[UploadFile] = File(None),
+    image_url: Optional[str] = Form(default=None),
+    region: str = Form(default="长春"),
+    user_id: Optional[int] = Form(default=None),
+    trace_id: Optional[str] = Query(None)
+):
+    trace_id = get_trace_id(trace_id)
+    logger.start_trace(trace_id=trace_id, source="photo_analysis")
+    
+    overall_start = time.time()
+    
+    if not HAS_PHOTO_ANALYSIS:
+        logger.warning("照片分析服务不可用")
+        raise HTTPException(status_code=503, detail="照片分析服务不可用")
+    
+    with logger.trace_step("analyze_photo", "分析照片"):
+        if file:
+            image_bytes = await file.read()
+            result = photo_analysis_service.analyze_analyze_with_keywords(image_bytes, user_region=region)
+        elif image_url:
+            result = photo_analysis_service.analyze_by_context(
+                era="1980s", 
+                region=region,
+                landmark_name=image_url if len(image_url) < 50 else None
+            )
+        else:
+            result = photo_analysis_service.analyze_by_context(
+                era="1980s",
+                region=region,
+                season=get_current_season()
+            )
+    
+    total_time = (time.time() - overall_start) * 1000
+    
+    scent_suggestions = []
+    for s in result.scent_suggestions or []:
+        scent_suggestions.append(ScentSuggestion(
+            name=s.get("name", ""),
+            description=s.get("description", ""),
+            intensity=s.get("intensity", 0.5),
+            source=s.get("source", "unknown"),
+            region=s.get("region")
+        ))
+    
+    music_suggestions = []
+    for m in result.music_suggestions or []:
+        music_suggestions.append(MusicSuggestion(
+            name=m.get("name", ""),
+            artist=m.get("artist", ""),
+            year=m.get("year", 1980),
+            mood=m.get("mood", ""),
+            description=m.get("description", ""),
+            style=m.get("style", [])
+        ))
+    
+    response = PhotoAnalysisResponse(
+        success=result.success,
+        landmark=result.landmark,
+        scene=result.scene,
+        season=result.season,
+        clothing_era=result.clothing_era,
+        detected_keywords=result.detected_keywords,
+        confidence=result.confidence,
+        scent_suggestions=scent_suggestions,
+        music_suggestions=music_suggestions,
+        era_context=result.era_context,
+        error_message=result.error_message,
+        processing_time_ms=round(total_time, 2),
+        trace_id=trace_id
+    )
+    
+    logger.end_trace(status="completed", final_result={
+        "success": result.success,
+        "landmark": result.landmark.get("name") if result.landmark else None,
+        "scent_count": len(scent_suggestions),
+        "music_count": len(music_suggestions)
+    })
+    
+    return response
+
+
+@app.get("/five-senses/by-context", response_model=FiveSensesResponse)
+@handle_error(fallback_strategy=FallbackStrategy.RETURN_DEFAULT, default_result={
+    "success": False,
+    "era": "1980s",
+    "region": "长春",
+    "season": "spring",
+    "scent_suggestions": [],
+    "music_suggestions": []
+})
+async def get_five_senses_by_context(
+    era: str = Query(default="1980s", description="年代: 1950s, 1960s, 1970s, 1980s, 1990s, 2000s"),
+    region: str = Query(default="长春", description="地域: 长春, 东北, 全国"),
+    season: Optional[str] = Query(default=None, description="季节: spring, summer, autumn, winter"),
+    landmark: Optional[str] = Query(default=None, description="地标名称或关键词"),
+    include_knowledge: bool = Query(default=False, description="是否包含知识库"),
+    trace_id: Optional[str] = Query(None)
+):
+    trace_id = get_trace_id(trace_id)
+    logger.start_trace(trace_id=trace_id, source="five_senses_context")
+    
+    overall_start = time.time()
+    
+    if season is None:
+        season = get_current_season()
+    
+    if not HAS_PHOTO_ANALYSIS:
+        logger.warning("照片分析服务不可用")
+        raise HTTPException(status_code=503, detail="五感体验服务不可用")
+    
+    with logger.trace_step("generate_five_senses", "生成五感体验"):
+        result = photo_analysis_service.analyze_by_context(
+            era=era,
+            region=region,
+            season=season,
+            landmark_name=landmark
+        )
+    
+    scent_suggestions = []
+    for s in result.scent_suggestions or []:
+        scent_suggestions.append(ScentSuggestion(
+            name=s.get("name", ""),
+            description=s.get("description", ""),
+            intensity=s.get("intensity", 0.5),
+            source=s.get("source", "unknown"),
+            region=s.get("region")
+        ))
+    
+    music_suggestions = []
+    for m in result.music_suggestions or []:
+        music_suggestions.append(MusicSuggestion(
+            name=m.get("name", ""),
+            artist=m.get("artist", ""),
+            year=m.get("year", 1980),
+            mood=m.get("mood", ""),
+            description=m.get("description", ""),
+            style=m.get("style", [])
+        ))
+    
+    nostalgic_prompt = generate_nostalgic_prompt(
+        era=era,
+        region=region,
+        season=season,
+        landmark=result.landmark
+    )
+    
+    scent_knowledge = None
+    music_knowledge = None
+    
+    if include_knowledge:
+        scent_knowledge = photo_analysis_service.get_scent_knowledge(era=era, season=season)
+        music_knowledge = photo_analysis_service.get_music_knowledge(era=era)
+    
+    total_time = (time.time() - overall_start) * 1000
+    
+    response = FiveSensesResponse(
+        success=result.success,
+        era=era,
+        region=region,
+        season=season,
+        landmark=result.landmark,
+        scent_suggestions=scent_suggestions,
+        music_suggestions=music_suggestions,
+        scent_knowledge=scent_knowledge,
+        music_knowledge=music_knowledge,
+        nostalgic_prompt=nostalgic_prompt,
+        processing_time_ms=round(total_time, 2),
+        trace_id=trace_id
+    )
+    
+    logger.end_trace(status="completed", final_result={
+        "era": era,
+        "region": region,
+        "season": season,
+        "scent_count": len(scent_suggestions),
+        "music_count": len(music_suggestions)
+    })
+    
+    return response
+
+
+@app.get("/five-senses/landmarks")
+async def get_landmarks(
+    region: Optional[str] = Query(default=None),
+    trace_id: Optional[str] = Query(None)
+):
+    trace_id = get_trace_id(trace_id)
+    
+    if not HAS_PHOTO_ANALYSIS:
+        return {"success": False, "message": "服务不可用", "trace_id": trace_id}
+    
+    landmarks = photo_analysis_service.get_all_landmarks(region=region)
+    
+    return {
+        "success": True,
+        "region": region or "全部",
+        "landmarks": landmarks,
+        "total_count": len(landmarks),
+        "trace_id": trace_id
+    }
+
+
+@app.get("/five-senses/scent-knowledge")
+async def get_scent_knowledge(
+    era: Optional[str] = Query(default=None),
+    season: Optional[str] = Query(default=None),
+    trace_id: Optional[str] = Query(None)
+):
+    trace_id = get_trace_id(trace_id)
+    
+    if not HAS_PHOTO_ANALYSIS:
+        return {"success": False, "message": "服务不可用", "trace_id": trace_id}
+    
+    knowledge = photo_analysis_service.get_scent_knowledge(era=era, season=season)
+    
+    return {
+        "success": True,
+        "era": era,
+        "season": season,
+        "knowledge": knowledge,
+        "trace_id": trace_id
+    }
+
+
+@app.get("/five-senses/music-knowledge")
+async def get_music_knowledge(
+    era: Optional[str] = Query(default=None),
+    trace_id: Optional[str] = Query(None)
+):
+    trace_id = get_trace_id(trace_id)
+    
+    if not HAS_PHOTO_ANALYSIS:
+        return {"success": False, "message": "服务不可用", "trace_id": trace_id}
+    
+    knowledge = photo_analysis_service.get_music_knowledge(era=era)
+    
+    return {
+        "success": True,
+        "era": era,
+        "knowledge": knowledge,
+        "trace_id": trace_id
+    }
+
+
+@app.post("/five-senses/generate-prompt")
+async def generate_prompt(
+    request: NostalgicPromptRequest,
+    trace_id: Optional[str] = Query(None)
+):
+    trace_id = get_trace_id(trace_id)
+    
+    if request.season is None:
+        request.season = get_current_season()
+    
+    prompt = generate_nostalgic_prompt(
+        era=request.era,
+        region=request.region,
+        season=request.season,
+        scent=request.scent,
+        music=request.music
+    )
+    
+    return {
+        "success": True,
+        "prompt": prompt,
+        "context": {
+            "era": request.era,
+            "region": request.region,
+            "season": request.season,
+            "scent": request.scent,
+            "music": request.music,
+            "user_emotion": request.user_emotion
+        },
+        "trace_id": trace_id
+    }
+
+
 @app.get("/")
 async def root():
     return {
         "name": "银发守护NLP情感分析微服务",
         "version": "2.0.0",
-        "description": "老年人心理健康陪伴系统 - 深度重构版",
+        "description": "老年人心理健康陪伴系统 - 五感沉浸式体验版",
         "endpoints": {
             "health": {
                 "check": "GET /health",
@@ -646,6 +1097,18 @@ async def root():
             },
             "voice": {
                 "analyze": "POST /voice/analyze"
+            },
+            "photo": {
+                "analyze": "POST /photo/analyze",
+                "description": "老照片视觉分析 - 识别地标、季节、年代"
+            },
+            "five_senses": {
+                "by_context": "GET /five-senses/by-context",
+                "landmarks": "GET /five-senses/landmarks",
+                "scent_knowledge": "GET /five-senses/scent-knowledge",
+                "music_knowledge": "GET /five-senses/music-knowledge",
+                "generate_prompt": "POST /five-senses/generate-prompt",
+                "description": "五感沉浸式体验 - 气味模拟、音乐推荐、怀旧引导"
             },
             "config": {
                 "read": "GET /config",
@@ -659,6 +1122,10 @@ async def root():
             "深度学习模型（BERT/RoBERTa）",
             "独立ASR语音识别服务",
             "多模态融合引擎",
+            "老照片视觉分析（地标识别、季节识别、年代识别）",
+            "五感沉浸式体验（气味模拟、音乐推荐）",
+            "长春地域气味知识库",
+            "怀旧音乐推荐引擎",
             "配置中心与热更新",
             "增强日志与优雅降级"
         ]
